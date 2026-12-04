@@ -1,4 +1,5 @@
 import { convertCells, gridToCells, parsePasted } from './rules.js';
+import { mountSelection } from './selection.js';
 import { readWorkbook } from './workbook.js';
 import { EXAMPLE_TSV } from './example.js';
 import { buildMacroPython, loadMacroTemplate } from './macro.js';
@@ -6,13 +7,14 @@ import { buildMacroPython, loadMacroTemplate } from './macro.js';
 export function mountItemTool() {
  const $=s=>document.querySelector(s),fmt=n=>n.toLocaleString('ko-KR');
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
- let source='paste',book=null,cells=[],result=null,page=0,version=0,loading=false,macroLoading=false;
+ let source='select',book=null,cells=[],result=null,page=0,version=0,loading=false,macroLoading=false;
  $('#items-view').innerHTML=`
-  <section class="intro"><div><div class="eyebrow">ITEM CODE CONVERTER</div><h1>아이템 코드 변환</h1><p>아이템명과 강화수치를 입력하면 엑셀에 붙여넣을 수 있는 두 열로 정리합니다.</p></div><button class="quiet" id="item-example">제공 예시 불러오기</button></section>
-  <div class="item-workspace"><section class="item-input-panel"><div class="item-tabs" role="group" aria-label="입력 방법"><button id="item-paste-tab" class="active" aria-pressed="true">셀 붙여넣기</button><button id="item-file-tab" aria-pressed="false">엑셀 파일</button></div>
-    <div id="item-paste-area"><label class="item-label" for="item-paste">엑셀에서 필요한 셀 범위를 복사해 붙여넣으세요.</label><textarea id="item-paste" spellcheck="false" placeholder="초심자의 사이드&#9;0&#9;초심자의 사이드&#9;0&#10;초심자의 권갑&#9;9&#9;개척자 검/방패&#9;12"></textarea><p class="item-help">아이템명 · 강화수치가 반복되는 표를 그대로 붙여넣을 수 있습니다. 첫 행도 데이터로 처리합니다.</p></div>
+  <section class="intro"><div><div class="eyebrow">ITEM SETTINGS</div><h1>아이템 세팅</h1><p>티어와 장비를 선택하거나 엑셀 데이터를 입력해 아이템 코드와 강화수치를 생성합니다.</p></div><button class="quiet" id="item-example">제공 예시 불러오기</button></section>
+  <div class="item-workspace"><section class="item-input-panel"><div class="item-tabs" role="group" aria-label="입력 방법"><button id="item-select-tab" class="active" aria-pressed="true">조합 선택</button><button id="item-paste-tab" aria-pressed="false">셀 붙여넣기</button><button id="item-file-tab" aria-pressed="false">엑셀 파일</button></div>
+    <div id="item-select-area"><p class="item-help">그룹명을 누르면 전체 선택하고, 옆 화살표를 열면 개별 항목을 선택할 수 있습니다.</p></div>
+    <div id="item-paste-area" hidden><label class="item-label" for="item-paste">엑셀에서 필요한 셀 범위를 복사해 붙여넣으세요.</label><textarea id="item-paste" spellcheck="false" placeholder="초심자의 사이드&#9;0&#9;초심자의 사이드&#9;0&#10;초심자의 권갑&#9;9&#9;개척자 검/방패&#9;12"></textarea><p class="item-help">아이템명 · 강화수치가 반복되는 표를 그대로 붙여넣을 수 있습니다. 첫 행도 데이터로 처리합니다.</p></div>
     <div id="item-file-area" hidden><label class="item-file-label" for="item-file"><strong>엑셀 파일 선택</strong><span>.xlsx · UTF-8 .csv / .tsv</span></label><input type="file" id="item-file" accept=".xlsx,.csv,.tsv,.txt" /><p id="item-file-name" class="item-help">선택한 파일이 없습니다.</p><label class="item-label" for="item-sheet">변환할 시트</label><select id="item-sheet" disabled></select><p class="item-help">시트 한 개씩 변환합니다. .xls 파일은 .xlsx로 저장하거나 셀을 복사해 붙여넣으세요.</p></div>
-    <div class="item-options"><label>셀 배치<select id="item-mode"><option value="pairs">아이템명 | 강화수치 반복</option><option value="names">각 셀에 아이템명 (이름 뒤 +강화)</option></select></label><label>처리 범위 (선택)<input id="item-range" placeholder="예: A1:L56 · 비우면 전체" /></label></div><p class="item-help">행마다 왼쪽 → 오른쪽 순서로 처리하며 중복을 유지합니다. 머리글이나 설명이 있으면 범위에서 제외하세요. 붙여넣기 범위의 시작은 A1입니다.</p>
+    <div id="item-sheet-options" hidden><div class="item-options"><label>셀 배치<select id="item-mode"><option value="pairs">아이템명 | 강화수치 반복</option><option value="names">각 셀에 아이템명 (이름 뒤 +강화)</option></select></label><label>처리 범위 (선택)<input id="item-range" placeholder="예: A1:L56 · 비우면 전체" /></label></div><p class="item-help">행마다 왼쪽 → 오른쪽 순서로 처리하며 중복을 유지합니다. 머리글이나 설명이 있으면 범위에서 제외하세요. 붙여넣기 범위의 시작은 A1입니다.</p></div>
     <div class="item-run"><button class="quiet" id="item-clear">초기화</button><button class="primary" id="item-convert">아이템 변환 →</button></div>
   </section><aside class="item-guide"><span class="eyebrow">CONVERSION RULES</span><h2>장비 4자리 + 이름 5자리</h2><div class="code-example"><span>일리아나 권갑 +9</span><strong>110160106 <em>9</em></strong></div><ul><li>무기 11종 · 방어구 15종 · 망토 4종 · 견갑 4종 · 장신구 5종을 지원합니다.</li><li>이름 코드는 모든 장비에 공통 적용합니다.</li><li>강화수치가 없으면 0을 사용합니다.</li><li>별도 강화 셀의 숫자를 우선합니다.</li><li>빈 아이템 쌍은 건너뜁니다.</li><li>확인된 오타와 띄어쓰기를 보정합니다.</li><li>등록되지 않은 명칭은 오류로 표시합니다.</li></ul><p>‘초심자’ → ‘초심자의’, ‘숙련자’ → ‘숙련자의’, ‘그을린의’ → ‘그을린’, ‘경속의’ → ‘결속의’. 그 밖에 확정할 수 없는 명칭은 자동 추측하지 않습니다.</p></aside></div>
   <p id="item-status" class="status" role="status" aria-live="polite">입력 후 아이템 변환을 눌러주세요.</p>
@@ -27,12 +29,16 @@ export function mountItemTool() {
  function invalidate(message='입력이 바뀌었습니다. 아이템 변환을 다시 눌러주세요.'){
   result=null;page=0;$('#item-results').hidden=true;$('#item-output').value='';$('#item-copy').disabled=true;$('#item-download').disabled=true;$('#item-macro').disabled=true;status(message);
  }
+ const selection = mountSelection($('#item-select-area'), () => invalidate());
  function switchSource(next){
+  $('#item-select-area').hidden=next!=='select';
+  $('#item-sheet-options').hidden=next==='select';
   source=next;$('#item-paste-area').hidden=next!=='paste';$('#item-file-area').hidden=next!=='file';
-  for(const key of ['paste','file']){$(`#item-${key}-tab`).classList.toggle('active',next===key);$(`#item-${key}-tab`).setAttribute('aria-pressed',String(next===key));}
+  for(const key of ['select','paste','file']){$(`#item-${key}-tab`).classList.toggle('active',next===key);$(`#item-${key}-tab`).setAttribute('aria-pressed',String(next===key));}
   invalidate();
  }
- function setLoading(value){loading=value;for(const id of ['item-convert','item-sheet','item-paste-tab','item-file-tab','item-example'])$('#'+id).disabled=value||(id==='item-sheet'&&!book);}
+ function setLoading(value){loading=value;for(const id of ['item-convert','item-sheet','item-select-tab','item-paste-tab','item-file-tab','item-example'])$('#'+id).disabled=value||(id==='item-sheet'&&!book);}
+ $('#item-select-tab').onclick=()=>switchSource('select');
  $('#item-paste-tab').onclick=()=>switchSource('paste');$('#item-file-tab').onclick=()=>switchSource('file');
  for(const id of ['item-paste','item-mode','item-range'])$('#'+id).addEventListener('input',()=>invalidate());
  $('#item-example').onclick=()=>{switchSource('paste');$('#item-paste').value=EXAMPLE_TSV;$('#item-mode').value='pairs';$('#item-range').value='';status('제공 예시를 불러왔습니다. 중복과 첫 행을 포함하며, 마지막 미등록 항목 2건은 오류로 표시됩니다.');};
@@ -48,13 +54,19 @@ export function mountItemTool() {
   catch(error){if(token===version){status(error.message);setLoading(false);}}
  };
  $('#item-sheet').onchange=loadSheet;
- $('#item-clear').onclick=()=>{version++;book=null;cells=[];setLoading(false);$('#item-file').value='';$('#item-file-name').textContent='선택한 파일이 없습니다.';$('#item-sheet').replaceChildren();$('#item-paste').value='';$('#item-range').value='';invalidate('입력을 초기화했습니다.');};
+ $('#item-clear').onclick=()=>{selection.reset();version++;book=null;cells=[];setLoading(false);$('#item-file').value='';$('#item-file-name').textContent='선택한 파일이 없습니다.';$('#item-sheet').replaceChildren();$('#item-paste').value='';$('#item-range').value='';invalidate('입력을 초기화했습니다.');};
  $('#item-convert').onclick=()=>{
   if(loading)return;
   try{
-   const input=source==='paste'?gridToCells(parsePasted($('#item-paste').value)):cells;
-   if(!input.length){invalidate('변환할 데이터가 없습니다. 셀을 붙여넣거나 엑셀 파일을 선택하세요.');return;}
-   result=convertCells(input,{mode:$('#item-mode').value,range:$('#item-range').value,sheetName:source==='file'?book?.sheets[Number($('#item-sheet').value)]?.name:'붙여넣기'});
+   if (source === 'select') {
+    const grid = selection.grid();
+    if (!grid.length) { invalidate('티어와 장비를 각각 하나 이상 선택하세요.'); return; }
+    result = convertCells(gridToCells(grid), {sheetName: '조합 선택'});
+   } else {
+    const input=source==='paste'?gridToCells(parsePasted($('#item-paste').value)):cells;
+    if(!input.length){invalidate('변환할 데이터가 없습니다. 셀을 붙여넣거나 엑셀 파일을 선택하세요.');return;}
+    result=convertCells(input,{mode:$('#item-mode').value,range:$('#item-range').value,sheetName:source==='file'?book?.sheets[Number($('#item-sheet').value)]?.name:'붙여넣기'});
+   }
    if(!result.rows.length){invalidate('선택한 범위에 변환할 데이터가 없습니다.');return;}
    page=0;$('#item-filter').value='all';$('#item-partial').checked=false;$('#item-results').hidden=false;
    const metrics=$('#item-metrics');metrics.replaceChildren();for(const [label,n,cls] of [['입력 항목',result.rows.length,'same'],['정상 변환',result.valid.length,'added'],['자동 보정',result.corrected,'modified'],['확인 필요',result.errors.length,'error']]){const card=el('div','metric '+cls);card.append(el('span','',label),el('strong','',fmt(n)));metrics.append(card);}
