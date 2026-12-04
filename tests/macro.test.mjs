@@ -17,6 +17,16 @@ test('download source contains all 238 valid rows in order, including duplicates
  assert.equal(a[0],a[1]);assert.equal(b[0],'0');assert.equal(b[1],'0');
  assert.ok(!code.includes('__QA_ITEM_CODES__'));assert.ok(!code.includes('카말리아'));
 });
+test('all four pauldrons reach the macro with the correct codes and enhancements', () => {
+  const result = convertCells(gridToCells([
+    ['세루스 용기 견갑 +7', '', '일리아나 통찰 견갑', 0],
+    ['결속의 지혜견갑', 6, '정점의 명예 견갑', 9]
+  ]));
+  assert.deepEqual(result.errors, []);
+  const source = buildMacroPython(template, result.valid);
+  assert.ok(source.includes('a = """121760101\n122760106\n123755201\n124770170"""'));
+  assert.ok(source.includes('b = """7\n0\n6\n9"""'));
+});
 test('download rejects empty, invalid and unacknowledged mixed rows',()=>{
  for(const rows of [[],null,sample.rows,[{ok:false,code:'110120101',enhancement:'9'}],
   [{ok:true,code:'101',enhancement:'9'}],[{ok:true,code:'110120101',enhancement:'-1'}]])

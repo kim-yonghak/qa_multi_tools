@@ -22,8 +22,14 @@ export const ACCESSORY_CODES = Object.freeze({
 export const CLOAK_CODES = Object.freeze({
   '전투 망토':'1216','파괴 망토':'1226','정령 망토':'1236','용맹 망토':'1246'
 });
+const PAULDRON_CODES = Object.freeze({
+  '용기 견갑': '1217',
+  '통찰 견갑': '1227',
+  '지혜 견갑': '1237',
+  '명예 견갑': '1247'
+});
 export const ARMOR_PREFIXES = Object.freeze(Object.keys(PREFIX_CODES));
-const EQUIPMENT_CODES = Object.freeze({...WEAPON_CODES,...ARMOR_CODES,...ACCESSORY_CODES,...CLOAK_CODES});
+const EQUIPMENT_CODES = Object.freeze({...WEAPON_CODES,...ARMOR_CODES,...ACCESSORY_CODES,...CLOAK_CODES,...PAULDRON_CODES});
 // Explicit corrections supplied in the rule sheet or demonstrated by the input.
 export const PREFIX_ALIASES = Object.freeze({'그을린의':'그을린','경속의':'결속의','초심자':'초심자의','숙련자':'숙련자의'});
 const compact = s => String(s).normalize('NFC').replace(/\s+/gu, '');
